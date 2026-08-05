@@ -1,0 +1,11 @@
+﻿# 统一文本文件行尾处理
+* text=auto
+
+# 办公文档 / 二进制文件不做文本转换
+*.docx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.exe binary

@@ -1,0 +1,38 @@
+﻿"""SmartMouseFlow 全局配置与常量。"""
+from pathlib import Path
+
+APP_NAME = "SmartMouseFlow"
+VERSION = "1.0"
+SCHEMA_VERSION = "1.0"
+
+# 紧急停止组合键（同时按下 s+d+f）
+STOP_COMBO = ("s", "d", "f")
+
+# 录制 / 回放流程
+RECORD_COUNTDOWN_SECONDS = 3   # 录制开始倒计时（秒）
+PLAY_START_DELAY_SECONDS = 2   # 回放开始前准备提示（秒）
+WAIT_CHUNK_SECONDS = 0.05      # 等待期间检查停止键的粒度（秒）
+MIN_REPLAY_SLOT = 0.01         # 动作之间最小间隔（秒）
+MIN_MOVE_DURATION = 0.02       # 非连续移动时鼠标快速移动耗时（秒）
+
+# 录制采样（倍速方案）
+# 采样间隔 T = 回放倍速 M * 单点最小执行开销 K。
+# 保证：M 倍速回放时相邻点间隔 = K（不低于单点开销，时间不膨胀）；
+#       1x 原速回放总时长 ≈ 录制时长（不会变长）。
+# 在此约束下取尽可能小的 T，即尽可能多的记录点。
+MIN_POINT_SLOT = 0.02          # K：单个鼠标移动点在回放时的最小执行开销（秒），可按实测调优
+MAX_SAMPLE_RATE = 200          # 采样上限（点/秒），防止 JSON 过大
+
+# 键盘
+HOTKEY_MODIFIERS = ("ctrl", "alt", "win")
+ALL_MODIFIERS = ("ctrl", "alt", "shift", "win")
+DOUBLE_CLICK_GAP = 0.3         # 两次左键点击判定为双击的最大间隔（秒）
+
+# 回放倍速选项
+SPEED_CHOICES = (1, 2, 5)
+DEFAULT_SPEED = 1
+
+# 默认路径
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+TASKS_DIR = ROOT_DIR / "tasks"
+DEFAULT_OUTPUT = TASKS_DIR / "task.json"

@@ -1,0 +1,73 @@
+# 开发文档
+
+## 项目结构
+
+```
+SmartMouseFlow
+├── main.py                 # CLI 入口（argparse 子命令）
+├── src
+│   ├── recorder            # 录制器：监听鼠标/键盘，生成任务 dict
+│   ├── player              # 回放器：按时间轴与倍速执行任务
+│   ├── actions             # 动作系统（Action 基类 + 类型注册表）
+│   └── utils               # 工具（config / keys / hotkey / json_manager / system）
+├── tasks                   # 任务 JSON 文件
+├── examples                # 示例与操作指南
+├── tests                   # 单元测试（pytest）
+└── docs                    # 文档
+```
+
+## JSON 协议（V1.0）
+
+```json
+{
+  "name": "task",
+  "version": "1.0",
+  "speed": 1,
+  "environment": {
+    "screen_width": 1920, "screen_height": 1080, "scale": 150,
+    "os": "Windows 11", "recorded_at": "2026-08-05T12:00:00"
+  },
+  "actions": [
+    {"id": "A001", "type": "mouse_move", "x": 500, "y": 300, "time": 0.50},
+    {"id": "A002", "type": "click", "button": "left", "x": 500, "y": 300, "time": 0.62},
+    {"id": "B002", "type": "key", "key": "enter", "time": 1.20},
+    {"id": "C001", "type": "wait", "time": 3.00}
+  ]
+}
+```
+
+- `time`：从录制开始到该动作的绝对时间（秒）。回放时动作之间的间隔 = 时间差 / 倍速。
+- `id`：A/B/C 编号体系（A 鼠标 / B 键盘 / C 条件 / D 视觉-未来）。
+- 未知字段会被忽略（可扩展）；未知动作类型在回放时报错。
+
+## 动作类型表
+
+| type | 系列 | 说明 | 必需字段 |
+|---|---|---|---|
+| mouse_move | A001 | 鼠标移动 | x, y |
+| click | A002/A003 | 鼠标点击 | x, y, button |
+| double_click | A004 | 双击 | x, y |
+| scroll | A005 | 滚轮 | x, y, dy |
+| key | B001/B002 | 按键（字符或特殊键） | key |
+| text | B001 | 输入文本 | text |
+| hotkey | B003 | 组合键 | keys |
+| wait | C001 | 等待（可选 duration） | - |
+
+## 采样与倍速
+
+录制开始时选择回放倍速 M，采样间隔 `T = M * K`（K = `MIN_POINT_SLOT`，默认 0.02s，可在
+`src/utils/config.py` 调优）。效果：M 倍速回放时相邻点间隔 = K（时间不膨胀）；1x 原速回放总时长
+≈ 录制时长（不会变长）。点击/滚轮/键盘事件全部精确记录，沿统一时间轴回放，事件前后顺序不变。
+
+## 测试
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+## Git 规范
+
+- Phase 0 仅 `git init`，不提交。
+- V1.0 验证通过后，经用户同意再在本地 Git 保存版本。
+- Bug 记录见 `docs/BUGS.md`（编号 SMF-BUG-xxx）。

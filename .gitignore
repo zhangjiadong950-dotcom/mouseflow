@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.idea/
+.vscode/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# 用户录制的任务（含机器相关坐标），默认不纳入版本库；example.json 除外
+tasks/*.json
+!tasks/example.json

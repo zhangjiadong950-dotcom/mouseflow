@@ -1,0 +1,18 @@
+﻿{
+  "name": "example_notepad",
+  "version": "1.0",
+  "speed": 1,
+  "environment": {
+    "screen_width": 1920,
+    "screen_height": 1080,
+    "scale": 150,
+    "os": "Windows 11",
+    "recorded_at": "2026-08-05T00:00:00"
+  },
+  "actions": [
+    { "id": "B001", "type": "text", "text": "hello", "time": 0.0 },
+    { "id": "B002", "type": "key", "key": "enter", "time": 0.5 },
+    { "id": "C001", "type": "wait", "time": 1.0 },
+    { "id": "B001", "type": "text", "text": "SmartMouseFlow demo", "time": 1.2 }
+  ]
+}
