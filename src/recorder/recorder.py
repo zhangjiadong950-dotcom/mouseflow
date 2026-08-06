@@ -5,6 +5,7 @@ import time
 from pynput import keyboard, mouse
 
 from ..utils.config import (
+    ALL_MODIFIERS,
     DOUBLE_CLICK_GAP,
     MAX_SAMPLE_RATE,
     MIN_POINT_SLOT,
@@ -31,6 +32,7 @@ class Recorder:
         self._stop_requested = False
         self._stop_event = threading.Event()
         self._pressed = set()
+        self._pending_mods = {}  # 已按下但尚未决定是否单独记录的修饰键: name -> press_time
         self._last_sample_t = None
         self._last_left_click = None
         self._mouse_listener = None
@@ -171,10 +173,19 @@ class Recorder:
             return
         if self._stop_requested:
             return
-        if name_l in ("ctrl", "alt", "shift", "win"):
+        if name_l in ALL_MODIFIERS:
             self._pressed.add(name_l)
-            return  # 修饰键不单独记录，只参与组合键
+            # 修饰键先缓冲：若随后参与字符大小写或组合键则不单独记录；
+            # 若单独按下并松开（如 Shift 切换输入法），在松开时记录为独立按键。
+            if not (self._pressed - {name_l}):
+                self._pending_mods[name_l] = t
+            else:
+                # 已有其他键按住：本次修饰键构成组合，清空缓冲避免误录
+                self._pending_mods.clear()
+            return
         self._pressed.add(name_l)
+        # 修饰键已参与本次按键（字符大小写 / 组合键），不再单独记录
+        self._pending_mods.clear()
 
         hotkey_mods = [m for m in ("ctrl", "alt", "win") if m in self._pressed]
         if hotkey_mods:
@@ -194,4 +205,21 @@ class Recorder:
 
     def _on_key_release(self, key):
         _, name = normalize_key(key)
-        self._pressed.discard(name.lower())
+        name_l = name.lower()
+        if self._stop_requested:
+            self._pressed.discard(name_l)
+            self._pending_mods.pop(name_l, None)
+            return
+        if name_l in ALL_MODIFIERS:
+            # 纯修饰键点击（如 Shift 切换输入法）：按下到松开期间没有其他按键参与，
+            # 记录为独立按键，回放时用 pyautogui.press() 还原（如触发 IME 中英文切换）。
+            if name_l in self._pending_mods and len(self._pressed) == 1:
+                t = self._pending_mods.pop(name_l)
+                self.actions.append(
+                    {"id": "B002", "type": "key", "key": name_l, "time": t}
+                )
+            else:
+                self._pending_mods.pop(name_l, None)
+            self._pressed.discard(name_l)
+        else:
+            self._pressed.discard(name_l)

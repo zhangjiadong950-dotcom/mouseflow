@@ -53,6 +53,13 @@ SmartMouseFlow
 | hotkey | B003 | 组合键 | keys |
 | wait | C001 | 等待（可选 duration） | - |
 
+## 修饰键录制（Shift/Ctrl/Alt/Win）
+
+- 单独按下并松开（按下到松开期间无其他按键参与）的修饰键会记录为 `key` 动作（B002），
+  例如按 Shift 切换输入法：回放时 `pyautogui.press("shift")` 还原 IME 中英文切换。
+- 若修饰键参与字符大小写（Shift+字母 → 大写字符）或组合键（如 Ctrl+C），则不单独记录，
+  避免回放时重复触发。
+
 ## 采样与倍速
 
 录制开始时选择回放倍速 M，采样间隔 `T = M * K`（K = `MIN_POINT_SLOT`，默认 0.02s，可在
