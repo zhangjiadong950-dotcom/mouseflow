@@ -26,3 +26,19 @@ class HotkeyAction(Action):
     def execute(self):
         self.require("keys")
         pyautogui.hotkey(*self.data["keys"])
+
+
+class KeyDownAction(Action):
+    type = "key_down"
+
+    def execute(self):
+        self.require("key")
+        pyautogui.keyDown(self.data["key"])
+
+
+class KeyUpAction(Action):
+    type = "key_up"
+
+    def execute(self):
+        self.require("key")
+        pyautogui.keyUp(self.data["key"])

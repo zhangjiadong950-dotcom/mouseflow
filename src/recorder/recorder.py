@@ -7,8 +7,11 @@ from pynput import keyboard, mouse
 from ..utils.config import (
     ALL_MODIFIERS,
     DOUBLE_CLICK_GAP,
+    DRAG_MOVE_THRESHOLD,
+    KEY_HOLD_THRESHOLD,
     MAX_SAMPLE_RATE,
     MIN_POINT_SLOT,
+    MOUSE_HOLD_THRESHOLD,
     RECORD_COUNTDOWN_SECONDS,
     STOP_COMBO,
 )
@@ -19,7 +22,7 @@ from ..utils.system import countdown, get_screen_info
 class Recorder:
     """录制器。
 
-    职责：记录鼠标移动（按倍速采样）、点击、滚轮、键盘按键与组合键；
+    职责：记录鼠标移动（按倍速采样）、点击/双击/拖动/长按、滚轮、键盘按键/长按与组合键；
     同时按下 s+d+f 结束录制并生成任务。
     不负责：执行动作、判断流程、修改任务（单一职责）。
     """
@@ -32,9 +35,10 @@ class Recorder:
         self._stop_requested = False
         self._stop_event = threading.Event()
         self._pressed = set()
-        self._pending_mods = {}  # 已按下但尚未决定是否单独记录的修饰键: name -> press_time
+        self._key_holds = {}  # 已按下待判定 tap/hold 的按键: name -> {"t","idx","kind"}
         self._last_sample_t = None
-        self._last_left_click = None
+        self._last_left_click = None  # (t, x, y) 最近一次左键点击（用于双击判定）
+        self._mouse_hold = {}  # 已按下的鼠标按钮: button -> {"t","x","y","idx","replace"}
         self._mouse_listener = None
         self._key_listener = None
 
@@ -126,18 +130,17 @@ class Recorder:
         if self._stop_requested:
             return
         t = self._t()
-        if not pressed:
-            return
         btn = getattr(button, "name", "left")
+        if not pressed:
+            self._handle_button_up(btn, x, y, t)
+            return
+        # 左键双击判定（第二次按下在间隔内且同坐标）
         if btn == "left" and self._last_left_click is not None:
             last_t, last_x, last_y = self._last_left_click
             if (t - last_t) <= DOUBLE_CLICK_GAP and (int(x), int(y)) == (last_x, last_y):
-                if (
-                    self.actions
-                    and self.actions[-1].get("type") == "click"
-                    and self.actions[-1].get("button") == "left"
-                ):
-                    self.actions[-1] = {
+                replace_idx = self._find_click_index(btn, last_x, last_y, last_t)
+                if replace_idx is not None:
+                    self.actions[replace_idx] = {
                         "id": "A004", "type": "double_click",
                         "button": "left", "x": int(x), "y": int(y), "time": last_t,
                     }
@@ -147,13 +150,63 @@ class Recorder:
                          "x": int(x), "y": int(y), "time": t}
                     )
                 self._last_left_click = None
+                # 第二次按下本身作为 hold 记录（若其后拖动则补 mouse_down/up）
+                self._mouse_hold[btn] = {
+                    "t": t, "x": int(x), "y": int(y),
+                    "idx": len(self.actions), "replace": False,
+                }
                 return
         aid = "A002" if btn == "left" else "A003"
         self.actions.append(
             {"id": aid, "type": "click", "button": btn, "x": int(x), "y": int(y), "time": t}
         )
+        self._mouse_hold[btn] = {
+            "t": t, "x": int(x), "y": int(y), "idx": None, "replace": True,
+        }
         if btn == "left":
             self._last_left_click = (t, int(x), int(y))
+
+    def _find_click_index(self, btn, x, y, t):
+        """从后向前查找指定位置/时间的 click 动作下标（用于替换为双击/按下）。"""
+        for i in range(len(self.actions) - 1, -1, -1):
+            a = self.actions[i]
+            if (
+                a.get("type") == "click"
+                and a.get("button") == btn
+                and a.get("x") == x
+                and a.get("y") == y
+                and a.get("time") == t
+            ):
+                return i
+        return None
+
+    def _handle_button_up(self, btn, x, y, t):
+        hold = self._mouse_hold.pop(btn, None)
+        if hold is None:
+            return
+        duration = t - hold["t"]
+        displacement = ((x - hold["x"]) ** 2 + (y - hold["y"]) ** 2) ** 0.5
+        if duration <= MOUSE_HOLD_THRESHOLD and displacement <= DRAG_MOVE_THRESHOLD:
+            return  # 快速点击：保持 click 动作
+        # 长按 / 拖动：click 替换为 mouse_down，并追加 mouse_up
+        down = {
+            "id": "A006", "type": "mouse_down", "button": btn,
+            "x": hold["x"], "y": hold["y"], "time": hold["t"],
+        }
+        if hold["replace"]:
+            replace_idx = self._find_click_index(btn, hold["x"], hold["y"], hold["t"])
+            if replace_idx is not None:
+                self.actions[replace_idx] = down
+            else:
+                self.actions.append(down)
+        else:
+            self.actions.insert(hold["idx"], down)
+        self.actions.append(
+            {"id": "A007", "type": "mouse_up", "button": btn,
+             "x": int(x), "y": int(y), "time": t}
+        )
+        if btn == "left":
+            self._last_left_click = None
 
     def _on_scroll(self, x, y, dx, dy):
         if self._stop_requested:
@@ -173,20 +226,18 @@ class Recorder:
             return
         if self._stop_requested:
             return
-        if name_l in ALL_MODIFIERS:
-            self._pressed.add(name_l)
-            # 修饰键先缓冲：若随后参与字符大小写或组合键则不单独记录；
-            # 若单独按下并松开（如 Shift 切换输入法），在松开时记录为独立按键。
-            if not (self._pressed - {name_l}):
-                self._pending_mods[name_l] = t
-            else:
-                # 已有其他键按住：本次修饰键构成组合，清空缓冲避免误录
-                self._pending_mods.clear()
+        if name_l in self._pressed:
+            # 长按自动重复：字符继续记录为 tap（保留自动重复）；修饰键/特殊键已缓冲，忽略重复
+            if kind == "char":
+                self.actions.append({"id": "B001", "type": "key", "key": name, "time": t})
             return
         self._pressed.add(name_l)
-        # 修饰键已参与本次按键（字符大小写 / 组合键），不再单独记录
-        self._pending_mods.clear()
-
+        if name_l in ALL_MODIFIERS:
+            # 修饰键：缓冲，松开时判定 tap / hold / chord
+            self._key_holds[name_l] = {"t": t, "idx": len(self.actions), "kind": kind}
+            return
+        # 非修饰键按下：Shift 视为参与本次按键（折叠进字符大小写或组合键），不再单独记录
+        self._key_holds.pop("shift", None)
         hotkey_mods = [m for m in ("ctrl", "alt", "win") if m in self._pressed]
         if hotkey_mods:
             main = name.lower() if kind == "char" else name
@@ -196,30 +247,49 @@ class Recorder:
             self.actions.append(
                 {"id": "B003", "type": "hotkey", "keys": mods + [main], "time": t}
             )
+            for m in mods:
+                self._key_holds.pop(m, None)
             return
-
         if kind == "char":
+            # 字符：立即记录为 tap（长按自动重复由重复事件保留）
             self.actions.append({"id": "B001", "type": "key", "key": name, "time": t})
         else:
-            self.actions.append({"id": "B002", "type": "key", "key": name, "time": t})
+            # 特殊键（Enter/退格/方向键等）：缓冲，松开时判定 tap / hold
+            self._key_holds[name_l] = {"t": t, "idx": len(self.actions), "kind": kind}
 
     def _on_key_release(self, key):
         _, name = normalize_key(key)
         name_l = name.lower()
         if self._stop_requested:
             self._pressed.discard(name_l)
-            self._pending_mods.pop(name_l, None)
+            self._key_holds.pop(name_l, None)
             return
-        if name_l in ALL_MODIFIERS:
-            # 纯修饰键点击（如 Shift 切换输入法）：按下到松开期间没有其他按键参与，
-            # 记录为独立按键，回放时用 pyautogui.press() 还原（如触发 IME 中英文切换）。
-            if name_l in self._pending_mods and len(self._pressed) == 1:
-                t = self._pending_mods.pop(name_l)
-                self.actions.append(
-                    {"id": "B002", "type": "key", "key": name_l, "time": t}
-                )
-            else:
-                self._pending_mods.pop(name_l, None)
-            self._pressed.discard(name_l)
+        hold = self._key_holds.pop(name_l, None)
+        if hold is not None:
+            self._finish_key_hold(name_l, hold)
+        self._pressed.discard(name_l)
+
+    def _finish_key_hold(self, name_l, hold):
+        """松开按键时判定 tap / hold：
+        - 期间产生了其他动作或按得够久 -> key_down + key_up（长按，如多选时按住 Ctrl）；
+        - 修饰键与其他键构成组合但无动作 -> 不记录；
+        - 否则为快速点按 -> 记录独立按键（如 Shift 切换输入法）。"""
+        t = self._t()
+        duration = t - hold["t"]
+        actions_during = len(self.actions) - hold["idx"] > 0
+        if actions_during or duration > KEY_HOLD_THRESHOLD:
+            self.actions.insert(
+                hold["idx"],
+                {"id": "B004", "type": "key_down", "key": name_l, "time": hold["t"]},
+            )
+            self.actions.append({"id": "B005", "type": "key_up", "key": name_l, "time": t})
+        elif name_l in ALL_MODIFIERS and len(self._pressed) > 1:
+            # 组合未完成：不单独记录，剩余修饰键一并清除
+            for m in list(self._key_holds):
+                if m in ALL_MODIFIERS:
+                    self._key_holds.pop(m, None)
         else:
-            self._pressed.discard(name_l)
+            # 快速点按：记录为独立按键
+            self.actions.append(
+                {"id": "B002", "type": "key", "key": name_l, "time": hold["t"]}
+            )

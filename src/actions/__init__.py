@@ -1,8 +1,15 @@
 ﻿"""动作系统：类型注册表与工厂。"""
 from .base import Action, ActionError
 from .condition import WaitAction
-from .keyboard import HotkeyAction, KeyAction, TextAction
-from .mouse import ClickAction, DoubleClickAction, MouseMoveAction, ScrollAction
+from .keyboard import HotkeyAction, KeyAction, KeyDownAction, KeyUpAction, TextAction
+from .mouse import (
+    ClickAction,
+    DoubleClickAction,
+    MouseDownAction,
+    MouseMoveAction,
+    MouseUpAction,
+    ScrollAction,
+)
 
 ACTION_TYPES = {
     MouseMoveAction.type: MouseMoveAction,
@@ -12,6 +19,10 @@ ACTION_TYPES = {
     KeyAction.type: KeyAction,
     TextAction.type: TextAction,
     HotkeyAction.type: HotkeyAction,
+    KeyDownAction.type: KeyDownAction,
+    KeyUpAction.type: KeyUpAction,
+    MouseDownAction.type: MouseDownAction,
+    MouseUpAction.type: MouseUpAction,
     WaitAction.type: WaitAction,
 }
 

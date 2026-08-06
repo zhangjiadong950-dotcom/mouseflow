@@ -35,3 +35,19 @@ class ScrollAction(Action):
     def execute(self):
         self.require("x", "y", "dy")
         pyautogui.scroll(int(self.data["dy"]), x=self.data["x"], y=self.data["y"])
+
+
+class MouseDownAction(Action):
+    type = "mouse_down"
+
+    def execute(self):
+        self.require("x", "y", "button")
+        pyautogui.mouseDown(self.data["x"], self.data["y"], button=self.data["button"])
+
+
+class MouseUpAction(Action):
+    type = "mouse_up"
+
+    def execute(self):
+        self.require("x", "y", "button")
+        pyautogui.mouseUp(self.data["x"], self.data["y"], button=self.data["button"])

@@ -48,17 +48,28 @@ SmartMouseFlow
 | click | A002/A003 | 鼠标点击 | x, y, button |
 | double_click | A004 | 双击 | x, y |
 | scroll | A005 | 滚轮 | x, y, dy |
+| mouse_down | A006 | 按住鼠标（长按/拖动起点） | x, y, button |
+| mouse_up | A007 | 松开鼠标（长按/拖动终点） | x, y, button |
 | key | B001/B002 | 按键（字符或特殊键） | key |
+| key_down | B004 | 按住按键（长按起点） | key |
+| key_up | B005 | 松开按键（长按终点） | key |
 | text | B001 | 输入文本 | text |
 | hotkey | B003 | 组合键 | keys |
 | wait | C001 | 等待（可选 duration） | - |
 
-## 修饰键录制（Shift/Ctrl/Alt/Win）
+## 长按与拖动（key_down/key_up、mouse_down/mouse_up）
 
-- 单独按下并松开（按下到松开期间无其他按键参与）的修饰键会记录为 `key` 动作（B002），
-  例如按 Shift 切换输入法：回放时 `pyautogui.press("shift")` 还原 IME 中英文切换。
-- 若修饰键参与字符大小写（Shift+字母 → 大写字符）或组合键（如 Ctrl+C），则不单独记录，
-  避免回放时重复触发。
+- 修饰键（Shift/Ctrl/Alt/Win）：
+  - 单独按下并松开（期间无其他按键/动作参与）→ 记录为 `key` 动作（B002），
+    例如按 Shift 切换输入法：回放时 `pyautogui.press("shift")` 还原 IME 中英文切换。
+  - 按住跨其他动作（如多选文件按住 Ctrl 跨多次点击）或按得超过 `KEY_HOLD_THRESHOLD`（默认 0.3s）
+    → 记录为 `key_down`（B004）+ `key_up`（B005），回放时按键保持按住状态。
+  - 若修饰键参与字符大小写（Shift+字母 → 大写字符）或组合键（如 Ctrl+C），则不单独记录，
+    避免回放时重复触发。
+- 特殊键（Enter/退格/方向键等）：快速点按记录为 `key`（B002）；长按记录为 `key_down` + `key_up`。
+- 鼠标：快速点击记录为 `click`/`double_click`；按住超过 `MOUSE_HOLD_THRESHOLD` 或位移超过
+  `DRAG_MOVE_THRESHOLD`（默认 5px）→ 记录为 `mouse_down`（A006）+ 中间 `mouse_move` + `mouse_up`（A007），
+  回放时还原拖动。
 
 ## 采样与倍速
 

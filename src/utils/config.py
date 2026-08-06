@@ -28,6 +28,11 @@ HOTKEY_MODIFIERS = ("ctrl", "alt", "win")
 ALL_MODIFIERS = ("ctrl", "alt", "shift", "win")
 DOUBLE_CLICK_GAP = 0.3         # 两次左键点击判定为双击的最大间隔（秒）
 
+# 长按 / 拖动判定
+KEY_HOLD_THRESHOLD = 0.3       # 按键按下超过该时长（秒）记为长按（key_down/key_up）
+MOUSE_HOLD_THRESHOLD = 0.3     # 鼠标按下超过该时长（秒）记为按住（mouse_down/mouse_up）
+DRAG_MOVE_THRESHOLD = 5        # 按下到松开位移超过该像素记为拖动
+
 # 回放倍速选项
 SPEED_CHOICES = (1, 2, 5)
 DEFAULT_SPEED = 1

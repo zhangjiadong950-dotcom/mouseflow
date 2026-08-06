@@ -56,12 +56,15 @@ def validate(task):
         if atype in ("mouse_move", "click", "double_click", "scroll"):
             if not isinstance(a.get("x"), (int, float)) or not isinstance(a.get("y"), (int, float)):
                 issues.append("%s (%s) 缺少有效的 x/y 坐标" % (prefix, atype))
-        if atype in ("click", "double_click"):
+        if atype in ("click", "double_click", "mouse_down", "mouse_up"):
             if a.get("button") not in (None, "left", "right", "middle"):
                 issues.append("%s (%s) button 无效" % (prefix, atype))
         if atype == "scroll":
             if not isinstance(a.get("dy"), (int, float)):
                 issues.append("%s (scroll) 缺少 dy" % prefix)
+        if atype in ("mouse_down", "mouse_up"):
+            if not isinstance(a.get("x"), (int, float)) or not isinstance(a.get("y"), (int, float)):
+                issues.append("%s (%s) 缺少有效的 x/y 坐标" % (prefix, atype))
         if atype == "key":
             if not isinstance(a.get("key"), str) or not a.get("key"):
                 issues.append("%s (key) 缺少 key" % prefix)
@@ -72,6 +75,9 @@ def validate(task):
             keys = a.get("keys")
             if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
                 issues.append("%s (hotkey) 缺少 keys 列表" % prefix)
+        if atype in ("key_down", "key_up"):
+            if not isinstance(a.get("key"), str) or not a.get("key"):
+                issues.append("%s (%s) 缺少 key" % (prefix, atype))
         t = a.get("time")
         if t is not None:
             if not isinstance(t, (int, float)):
