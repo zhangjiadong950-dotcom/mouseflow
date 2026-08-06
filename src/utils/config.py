@@ -23,6 +23,10 @@ MIN_MOVE_DURATION = 0.02       # 非连续移动时鼠标快速移动耗时（�
 MIN_POINT_SLOT = 0.02          # K：单个鼠标移动点在回放时的最小执行开销（秒），可按实测调优
 MAX_SAMPLE_RATE = 200          # 采样上限（点/秒），防止 JSON 过大
 
+# 移动关键点压缩：自由移动段（非拖动）中保留点的最小间隔 = 该系数 × 采样间隔 T
+# （如 2.0 表示两次点击之间约保留一半的移动点，始终保留每段首末点）
+COMPRESS_MOVE_INTERVAL_FACTOR = 2.0
+
 # 键盘
 HOTKEY_MODIFIERS = ("ctrl", "alt", "win")
 ALL_MODIFIERS = ("ctrl", "alt", "shift", "win")

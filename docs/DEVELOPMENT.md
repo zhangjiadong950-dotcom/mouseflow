@@ -71,6 +71,17 @@ SmartMouseFlow
   `DRAG_MOVE_THRESHOLD`（默认 5px）→ 记录为 `mouse_down`（A006）+ 中间 `mouse_move` + `mouse_up`（A007），
   回放时还原拖动。
 
+## 回放时间与关键点压缩
+
+- **回放节奏**：`Player` 沿绝对时间轴调度动作。回放前将 `pyautogui.PAUSE` 置 0
+  （`Player._prepare_replay()`），避免 pyautogui 每个注入动作默认停顿 0.1s 导致
+  1x 回放明显长于录制时长。
+- **移动关键点压缩**：录制完成后（`Recorder.build_task()`）对连续 `mouse_move`
+  关键点抽稀——两次点击/按键之间的“自由移动段”保留首点、末点以及间隔
+  ≥ `COMPRESS_MOVE_INTERVAL_FACTOR × 采样间隔 T` 的点（默认系数 2.0，即约保留一半）；
+  拖动（`mouse_down` 与 `mouse_up` 之间）的移动点全部保留，保证拖动轨迹精度。
+  见 `src/utils/compress.py`。
+
 ## 任务管理与回放选择
 
 - 录制时输入任务名称（代号），默认保存为 `tasks/<名称>.json`（`src/utils/tasks.py` 的

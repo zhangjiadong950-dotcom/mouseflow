@@ -4,8 +4,10 @@ import time
 
 from pynput import keyboard, mouse
 
+from ..utils.compress import compress_move_points
 from ..utils.config import (
     ALL_MODIFIERS,
+    COMPRESS_MOVE_INTERVAL_FACTOR,
     DOUBLE_CLICK_GAP,
     DRAG_MOVE_THRESHOLD,
     KEY_HOLD_THRESHOLD,
@@ -79,12 +81,15 @@ class Recorder:
                     pass
 
     def build_task(self):
+        # 自由移动段关键点压缩：保留点间隔 = 系数 × 采样间隔 T（始终保留每段首末点）
+        min_interval = COMPRESS_MOVE_INTERVAL_FACTOR * self.speed * MIN_POINT_SLOT
+        actions = compress_move_points(self.actions, min_interval)
         return {
             "name": self.name or "task",
             "version": "1.0",
             "speed": self.speed,
             "environment": get_screen_info(),
-            "actions": self.actions,
+            "actions": actions,
         }
 
     def _t(self):

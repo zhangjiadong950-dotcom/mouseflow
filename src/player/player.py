@@ -1,6 +1,8 @@
 """Player：读取任务 JSON，沿统一时间轴按倍速执行。"""
 import time
 
+import pyautogui
+
 from ..actions import ActionError, create_action
 from ..utils.config import (
     MIN_MOVE_DURATION,
@@ -34,8 +36,17 @@ class Player:
         self.stop_requested = False
         self._hotkey = None
 
-    def start(self):
+    def _prepare_replay(self):
+        """回放环境准备：DPI 感知 + 禁用 pyautogui 每次注入后的默认停顿。
+
+        回放节奏由时间轴调度器控制；pyautogui 默认 PAUSE=0.1 会让每个动作
+        额外停顿 0.1s，导致 1x 回放明显长于录制时长，因此回放前清零。
+        """
         setup_dpi_awareness()
+        pyautogui.PAUSE = 0
+
+    def start(self):
+        self._prepare_replay()
         actions = self.task.get("actions", [])
         if not actions:
             print("任务没有动作，无需回放。")
