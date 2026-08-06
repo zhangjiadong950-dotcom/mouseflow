@@ -21,35 +21,38 @@
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 2. 录制一个任务
-.\.venv\Scripts\python.exe main.py record --name video_task --output tasks\video_task.json
+# 2. 录制一个任务（输入任务名称后自动保存为 tasks/<名称>.json）
+.\.venv\Scripts\python.exe main.py record --name video_task
 
-# 3. 查看任务信息
-.\.venv\Scripts\python.exe main.py info tasks\video_task.json
+# 3. 列出已保存的任务（代号 = 任务名称）
+.\.venv\Scripts\python.exe main.py list
 
-# 4. 回放任务（回放前把鼠标放到安全位置）
-.\.venv\Scripts\python.exe main.py play tasks\video_task.json
+# 4. 按代号查看任务信息 / 回放任务（回放前把鼠标放到安全位置）
+.\.venv\Scripts\python.exe main.py info video_task
+.\.venv\Scripts\python.exe main.py play video_task
 ```
 
 也可以使用项目根目录的 `smf.cmd` 包装命令（需在项目目录下执行）：
 
 ```powershell
 .\smf record --name video_task
-.\smf play tasks\video_task.json
+.\smf list
+.\smf play video_task
 ```
 
 ## CLI 命令
 
 | 命令 | 说明 |
 |---|---|
-| `record [--output 路径] [--name 名称] [--speed 倍速]` | 录制鼠标键盘操作 |
-| `play 任务文件 [--speed 倍速]` | 回放任务 |
-| `info 任务文件` | 查看任务摘要 |
-| `validate 任务文件` | 校验任务 JSON |
+| `record [--name 名称] [--output 路径] [--speed 倍速]` | 录制鼠标键盘操作；不指定 `--output` 时自动保存为 `tasks/<名称>.json` |
+| `list` | 列出已保存的任务（代号 = 任务名称） |
+| `play [代号或文件] [--speed 倍速]` | 回放任务：支持任务代号或 JSON 文件路径；不指定则交互选择 |
+| `info 代号或文件` | 查看任务摘要 |
+| `validate 代号或文件` | 校验任务 JSON |
 
-录制流程：选择/指定回放倍速 → 3 秒倒计时提示音 → 开始记录 → **同时按下 s+d+f 结束录制**。
+录制流程：输入任务名称（代号）→ 选择/指定回放倍速 → 3 秒倒计时提示音 → 开始记录 → **同时按下 s+d+f 结束录制**，自动保存为 `tasks/<名称>.json`。
 
-回放流程：显示任务摘要 → 2 秒准备提示 → 开始执行 → **同时按下 s+d+f 紧急停止**（完成当前动作后停止）。
+回放流程：执行 `smf list` 查看历史任务 → `smf play <代号>` 选择要回放的任务（或直接执行 `smf play` 交互选择）→ 显示任务摘要 → 2 秒准备提示 → 开始执行 → **同时按下 s+d+f 紧急停止**（完成当前动作后停止）。
 
 ## 目录结构
 
@@ -60,7 +63,7 @@ SmartMouseFlow
 │   ├── recorder            # 录制器
 │   ├── player              # 回放器
 │   ├── actions             # 动作系统（A 鼠标 / B 键盘 / C 条件）
-│   └── utils               # 工具（JSON、按键映射、停止热键、系统信息）
+│   └── utils               # 工具（JSON、任务管理、按键映射、停止热键、系统信息）
 ├── tasks                   # 任务文件
 ├── examples                # 示例与操作指南
 ├── tests                   # 单元测试

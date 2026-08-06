@@ -1,20 +1,23 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """SmartMouseFlow 命令行入口。
 
 用法示例：
-  python main.py record --name video_task --output tasks/video_task.json
-  python main.py play tasks/video_task.json
-  python main.py info tasks/video_task.json
-  python main.py validate tasks/video_task.json
+  python main.py record --name video_task            # 录制，自动保存为 tasks/video_task.json
+  python main.py list                                # 列出已保存的任务（代号）
+  python main.py play video_task                     # 按代号回放
+  python main.py play tasks/video_task.json          # 按文件路径回放
+  python main.py info video_task                     # 查看任务摘要
+  python main.py validate video_task                 # 校验任务 JSON
 """
 import argparse
 import sys
 
 from src.player.player import Player
 from src.recorder.recorder import Recorder
-from src.utils.config import DEFAULT_OUTPUT, DEFAULT_SPEED, SPEED_CHOICES, VERSION
+from src.utils.config import DEFAULT_SPEED, SPEED_CHOICES, VERSION
 from src.utils.json_manager import JsonError, load, save, summarize, validate
 from src.utils.system import setup_dpi_awareness
+from src.utils.tasks import TaskError, default_output_for, format_task_list, list_tasks, resolve_task_file
 
 
 def cmd_record(args):
@@ -22,9 +25,9 @@ def cmd_record(args):
     speed = args.speed if args.speed else _prompt_speed()
     name = args.name
     if not name:
-        name = input("任务名称（直接回车使用默认）: ").strip() or "task"
-    output = args.output
-    print("回放倍速: %sx  输出文件: %s" % (speed, output))
+        name = input("任务名称（代号，直接回车使用默认 \"task\"）: ").strip() or "task"
+    output = args.output or str(default_output_for(name))
+    print("任务名称: %s  回放倍速: %sx  输出文件: %s" % (name, speed, output))
     rec = Recorder(speed=speed, name=name)
     task = rec.run()
     save(task, output)
@@ -47,6 +50,33 @@ def _prompt_speed():
         print("输入无效，请输入正数倍速。")
 
 
+def _prompt_task():
+    """交互选择要回放的任务：返回任务代号/路径，取消返回 None。"""
+    tasks = list_tasks()
+    print(format_task_list())
+    if not tasks:
+        return None
+    while True:
+        raw = input("\n请输入要回放的任务代号或序号（回车取消）: ").strip()
+        if not raw:
+            return None
+        if raw.isdigit():
+            idx = int(raw)
+            if 1 <= idx <= len(tasks):
+                return str(tasks[idx - 1]["path"])
+            print("序号无效，请输入 1-%d。" % len(tasks))
+            continue
+        return raw
+
+
+def _resolve_or_exit(arg):
+    try:
+        return resolve_task_file(arg)
+    except TaskError as e:
+        print("[错误] %s" % e)
+        sys.exit(1)
+
+
 def _load_or_exit(path):
     try:
         return load(path)
@@ -57,7 +87,15 @@ def _load_or_exit(path):
 
 def cmd_play(args):
     setup_dpi_awareness()
-    task = _load_or_exit(args.task)
+    task_arg = args.task
+    if not task_arg:
+        task_arg = _prompt_task()
+        if task_arg is None:
+            print("已取消回放。")
+            return
+    path = _resolve_or_exit(task_arg)
+    print("回放任务: %s" % path)
+    task = _load_or_exit(path)
     issues = validate(task)
     if issues:
         print("[警告] 任务存在以下问题，仍尝试回放：")
@@ -67,19 +105,26 @@ def cmd_play(args):
 
 
 def cmd_info(args):
-    task = _load_or_exit(args.task)
+    path = _resolve_or_exit(args.task)
+    task = _load_or_exit(path)
+    print("文件: %s" % path)
     print(summarize(task))
 
 
 def cmd_validate(args):
-    task = _load_or_exit(args.task)
+    path = _resolve_or_exit(args.task)
+    task = _load_or_exit(path)
     issues = validate(task)
     if issues:
         print("校验未通过：")
         for issue in issues:
             print("  - %s" % issue)
         sys.exit(1)
-    print("校验通过 OK")
+    print("校验通过 OK (%s)" % path)
+
+
+def cmd_list(args):
+    print(format_task_list())
 
 
 def build_parser():
@@ -91,23 +136,26 @@ def build_parser():
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_record = sub.add_parser("record", help="录制鼠标键盘操作")
-    p_record.add_argument("--output", "-o", default=str(DEFAULT_OUTPUT), help="输出 JSON 文件路径")
-    p_record.add_argument("--name", "-n", default=None, help="任务名称")
+    p_record.add_argument("--output", "-o", default=None, help="输出 JSON 文件路径（默认 tasks/<任务名称>.json）")
+    p_record.add_argument("--name", "-n", default=None, help="任务名称（代号），不指定则交互询问")
     p_record.add_argument("--speed", type=float, default=None, help="回放倍速（不指定则交互询问）")
     p_record.set_defaults(func=cmd_record)
 
-    p_play = sub.add_parser("play", help="回放任务")
-    p_play.add_argument("task", help="任务 JSON 文件路径")
+    p_play = sub.add_parser("play", help="回放任务（支持任务代号或文件路径，不指定则交互选择）")
+    p_play.add_argument("task", nargs="?", default=None, help="任务代号或 JSON 文件路径")
     p_play.add_argument("--speed", type=float, default=None, help="覆盖任务内的回放倍速")
     p_play.set_defaults(func=cmd_play)
 
-    p_info = sub.add_parser("info", help="查看任务摘要")
-    p_info.add_argument("task", help="任务 JSON 文件路径")
+    p_info = sub.add_parser("info", help="查看任务摘要（支持任务代号或文件路径）")
+    p_info.add_argument("task", help="任务代号或 JSON 文件路径")
     p_info.set_defaults(func=cmd_info)
 
-    p_validate = sub.add_parser("validate", help="校验任务 JSON")
-    p_validate.add_argument("task", help="任务 JSON 文件路径")
+    p_validate = sub.add_parser("validate", help="校验任务 JSON（支持任务代号或文件路径）")
+    p_validate.add_argument("task", help="任务代号或 JSON 文件路径")
     p_validate.set_defaults(func=cmd_validate)
+
+    p_list = sub.add_parser("list", help="列出已保存的任务（代号）")
+    p_list.set_defaults(func=cmd_list)
 
     return parser
 

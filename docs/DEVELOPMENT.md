@@ -9,7 +9,7 @@ SmartMouseFlow
 │   ├── recorder            # 录制器：监听鼠标/键盘，生成任务 dict
 │   ├── player              # 回放器：按时间轴与倍速执行任务
 │   ├── actions             # 动作系统（Action 基类 + 类型注册表）
-│   └── utils               # 工具（config / keys / hotkey / json_manager / system）
+│   └── utils               # 工具（config / keys / hotkey / json_manager / tasks / system）
 ├── tasks                   # 任务 JSON 文件
 ├── examples                # 示例与操作指南
 ├── tests                   # 单元测试（pytest）
@@ -70,6 +70,17 @@ SmartMouseFlow
 - 鼠标：快速点击记录为 `click`/`double_click`；按住超过 `MOUSE_HOLD_THRESHOLD` 或位移超过
   `DRAG_MOVE_THRESHOLD`（默认 5px）→ 记录为 `mouse_down`（A006）+ 中间 `mouse_move` + `mouse_up`（A007），
   回放时还原拖动。
+
+## 任务管理与回放选择
+
+- 录制时输入任务名称（代号），默认保存为 `tasks/<名称>.json`（`src/utils/tasks.py` 的
+  `default_output_for`），因此每个命名任务独立保存，历史任务不会互相覆盖。
+- `smf list` 列出所有已保存任务（代号 = 任务 `name` 字段）。
+- `smf play <代号>` / `info` / `validate` 支持任务代号或文件路径：
+  1. 显式路径（存在、含路径分隔符或以 `.json` 结尾）→ 直接使用；
+  2. 任务代号 → 优先 `tasks/<代号>.json`，其次按 JSON 的 `name` 字段匹配；
+  3. 找不到或匹配多个 → 报错并列出可用任务。
+- `smf play` 不带参数时交互选择（输入代号或序号）。
 
 ## 采样与倍速
 
