@@ -8,6 +8,9 @@
   python main.py play tasks/video_task.json          # 按文件路径回放
   python main.py info video_task                     # 查看任务摘要
   python main.py validate video_task                 # 校验任务 JSON
+  python main.py gui                                 # 启动图形界面（按钮式操作，推荐）
+  python main.py play video_task --force             # 回放并跳过环境确认（供 GUI 使用）
+  python main.py record --watch-stdin                # 录制并监听 stdin 的 stop 指令（供 GUI「停止录制」按钮使用）
 """
 import argparse
 import sys
@@ -16,7 +19,7 @@ from src.player.player import Player
 from src.recorder.recorder import Recorder
 from src.utils.config import DEFAULT_SPEED, SPEED_CHOICES, VERSION
 from src.utils.json_manager import JsonError, load, save, summarize, validate
-from src.utils.system import setup_dpi_awareness
+from src.utils.system import environment_mismatch, get_screen_info, setup_dpi_awareness
 from src.utils.tasks import TaskError, default_output_for, format_task_list, list_tasks, resolve_task_file
 
 
@@ -29,7 +32,8 @@ def cmd_record(args):
     output = args.output or str(default_output_for(name))
     print("任务名称: %s  回放倍速: %sx  输出文件: %s" % (name, speed, output))
     rec = Recorder(speed=speed, name=name)
-    task = rec.run()
+    stop_input = sys.stdin if args.watch_stdin else None
+    task = rec.run(stop_input=stop_input)
     save(task, output)
     print("\n任务已保存: %s" % output)
     print(summarize(task))
@@ -85,6 +89,22 @@ def _load_or_exit(path):
         sys.exit(1)
 
 
+def _confirm_environment(task):
+    """回放前环境校验：环境与录制时不一致时警告并询问是否继续。返回 True 表示可回放。"""
+    env = task.get("environment")
+    if not isinstance(env, dict):
+        print("[提示] 任务缺少环境信息，跳过环境校验。")
+        return True
+    diffs = environment_mismatch(env, get_screen_info())
+    if not diffs:
+        return True
+    print("[警告] 当前环境与录制时不一致，坐标可能偏移：")
+    for d in diffs:
+        print("  - %s" % d)
+    raw = input("是否仍继续回放？输入 y 继续，直接回车取消: ").strip().lower()
+    return raw == "y"
+
+
 def cmd_play(args):
     setup_dpi_awareness()
     task_arg = args.task
@@ -101,6 +121,9 @@ def cmd_play(args):
         print("[警告] 任务存在以下问题，仍尝试回放：")
         for issue in issues:
             print("  - %s" % issue)
+    if not args.force and not _confirm_environment(task):
+        print("已取消回放。")
+        return
     Player(task, speed=args.speed).start()
 
 
@@ -127,6 +150,12 @@ def cmd_list(args):
     print(format_task_list())
 
 
+def cmd_gui(args):
+    """启动图形界面（按钮式操作）。"""
+    from src.gui.app import run
+    run()
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="smf",
@@ -139,11 +168,15 @@ def build_parser():
     p_record.add_argument("--output", "-o", default=None, help="输出 JSON 文件路径（默认 tasks/<任务名称>.json）")
     p_record.add_argument("--name", "-n", default=None, help="任务名称（代号），不指定则交互询问")
     p_record.add_argument("--speed", type=float, default=None, help="回放倍速（不指定则交互询问）")
+    p_record.add_argument("--watch-stdin", action="store_true",
+                          help="监听 stdin 的 stop 指令以结束录制（供图形界面「停止录制」按钮使用）")
     p_record.set_defaults(func=cmd_record)
 
     p_play = sub.add_parser("play", help="回放任务（支持任务代号或文件路径，不指定则交互选择）")
     p_play.add_argument("task", nargs="?", default=None, help="任务代号或 JSON 文件路径")
     p_play.add_argument("--speed", type=float, default=None, help="覆盖任务内的回放倍速")
+    p_play.add_argument("--force", action="store_true",
+                        help="跳过回放前环境确认（供图形界面使用，界面已自行确认）")
     p_play.set_defaults(func=cmd_play)
 
     p_info = sub.add_parser("info", help="查看任务摘要（支持任务代号或文件路径）")
@@ -156,6 +189,9 @@ def build_parser():
 
     p_list = sub.add_parser("list", help="列出已保存的任务（代号）")
     p_list.set_defaults(func=cmd_list)
+
+    p_gui = sub.add_parser("gui", help="启动图形界面（按钮式操作，推荐新手使用）")
+    p_gui.set_defaults(func=cmd_gui)
 
     return parser
 

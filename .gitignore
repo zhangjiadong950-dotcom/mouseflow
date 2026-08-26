@@ -9,6 +9,9 @@ dist/
 build/
 .pytest_cache/
 
+# 工作区元数据（工具生成，不纳入版本库）
+.workbuddy/
+
 # 用户录制的任务（含机器相关坐标），默认不纳入版本库；example.json 除外
 tasks/*.json
 !tasks/example.json

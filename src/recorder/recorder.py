@@ -52,8 +52,16 @@ class Recorder:
         return max(interval, min_interval)
 
     # ---- 对外接口 ----
-    def run(self):
-        """阻塞运行：倒计时 -> 监听 -> 直到 s+d+f 停止 -> 返回任务 dict。"""
+    def run(self, stop_input=None):
+        """阻塞运行：倒计时 -> 监听 -> 直到 s+d+f 或外部 stop 指令停止 -> 返回任务 dict。
+
+        stop_input: 可选文件对象；读取到 "stop" 行时触发结束（与 s+d+f 等效，
+        供图形界面「停止录制」按钮通过子进程 stdin 优雅停止，保证任务正常保存）。
+        """
+        if stop_input is not None:
+            threading.Thread(
+                target=self._watch_stdin, args=(stop_input,), daemon=True
+            ).start()
         countdown(RECORD_COUNTDOWN_SECONDS, "准备开始录制")
         self.start_time = time.time()
         self._mouse_listener = mouse.Listener(
@@ -71,6 +79,17 @@ class Recorder:
         self._finalize()
         print("录制结束")
         return self.build_task()
+
+    def _watch_stdin(self, stop_input):
+        """监听外部停止指令：读到 "stop" 行即触发结束（GUI「停止录制」按钮写入）。"""
+        try:
+            for line in stop_input:
+                if line.strip().lower() == "stop":
+                    self._stop_requested = True
+                    self._stop_event.set()
+                    return
+        except Exception:
+            pass
 
     def _finalize(self):
         for listener in (self._mouse_listener, self._key_listener):

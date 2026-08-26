@@ -2,7 +2,7 @@
 from pathlib import Path
 
 APP_NAME = "SmartMouseFlow"
-VERSION = "1.0"
+VERSION = "1.3"
 SCHEMA_VERSION = "1.0"
 
 # 紧急停止组合键（同时按下 s+d+f）

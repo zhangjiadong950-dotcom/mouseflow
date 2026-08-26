@@ -40,6 +40,33 @@ def get_screen_info():
     }
 
 
+# 参与回放前环境校验的字段（缺字段的老任务不告警，只对比存在的字段）
+_ENV_COMPARE_FIELDS = (
+    ("screen_width", "屏幕宽度"),
+    ("screen_height", "屏幕高度"),
+    ("scale", "缩放比例"),
+)
+
+
+def environment_mismatch(recorded, current):
+    """对比录制环境与当前环境，返回差异描述列表（空列表表示一致）。"""
+    diffs = []
+    if not isinstance(recorded, dict):
+        return ["任务缺少环境信息"]
+    for key, label in _ENV_COMPARE_FIELDS:
+        rv = recorded.get(key)
+        cv = current.get(key)
+        if rv is None or cv is None:
+            continue
+        try:
+            same = int(rv) == int(cv)
+        except (TypeError, ValueError):
+            same = False
+        if not same:
+            diffs.append("%s: 录制时 %s -> 当前 %s" % (label, rv, cv))
+    return diffs
+
+
 def beep(freq=880, duration_ms=150):
     try:
         import winsound
@@ -49,9 +76,9 @@ def beep(freq=880, duration_ms=150):
 
 
 def countdown(seconds, msg="即将开始"):
+    """倒计时提示。逐行输出（每行带换行），保证 GUI 按行读取管道时可实时显示。"""
     for i in range(seconds, 0, -1):
         beep(660 if i > 1 else 990, 150)
-        print("\r%s %d 秒..." % (msg, i), end="", flush=True)
+        print("%s %d 秒..." % (msg, i), flush=True)
         time.sleep(1)
-    print()
     beep(990, 300)

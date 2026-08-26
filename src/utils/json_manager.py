@@ -78,6 +78,10 @@ def validate(task):
         if atype in ("key_down", "key_up"):
             if not isinstance(a.get("key"), str) or not a.get("key"):
                 issues.append("%s (%s) 缺少 key" % (prefix, atype))
+        if atype == "wait":
+            d = a.get("duration")
+            if d is not None and (not isinstance(d, (int, float)) or d < 0):
+                issues.append("%s (wait) duration 必须为非负数" % prefix)
         t = a.get("time")
         if t is not None:
             if not isinstance(t, (int, float)):

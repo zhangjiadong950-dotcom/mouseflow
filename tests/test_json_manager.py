@@ -90,3 +90,23 @@ def test_validate_unknown_type_ok():
     t = make_task()
     t["actions"].append({"id": "D001", "type": "vision", "time": 2.0})
     assert validate(t) == []
+
+
+def test_validate_wait_duration_ok():
+    t = make_task()
+    t["actions"].append({"id": "C001", "type": "wait", "time": 2.0, "duration": 3})
+    assert validate(t) == []
+
+
+def test_validate_wait_duration_negative():
+    t = make_task()
+    t["actions"].append({"id": "C001", "type": "wait", "time": 2.0, "duration": -1})
+    issues = validate(t)
+    assert any("duration" in i for i in issues)
+
+
+def test_validate_wait_duration_not_number():
+    t = make_task()
+    t["actions"].append({"id": "C001", "type": "wait", "time": 2.0, "duration": "3s"})
+    issues = validate(t)
+    assert any("duration" in i for i in issues)
